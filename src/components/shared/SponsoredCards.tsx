@@ -5,43 +5,62 @@ import {
   useCustomerSession,
   connectedAuth,
 } from "@/lib/customerAuth";
+type SponsoredCard = {
+  id: string;
+  headline: string;
+  destinationUrl: string;
+  imageUrl: string;
+};
+
 export function SponsoredCards({
   kind,
   targetId,
+  visitId,
 }: {
   kind: string;
   targetId: string;
+  visitId?: string;
 }) {
   const startupReady = useHomeStartupReady();
-  const { session, loading } = useCustomerSession(),
-    [items, setItems] = useState<any[]>([]);
+  const { session, loading, error } = useCustomerSession();
+  const profileId = session?.activeProfileId;
+  const canLoad = connectedAuth && startupReady && !loading && !error && (!session || !!profileId);
+  const scope = JSON.stringify([kind, targetId, visitId, profileId ?? "guest"]);
+  const [result, setResult] = useState<{ scope: string; items: SponsoredCard[] }>();
   useEffect(() => {
+    if (!canLoad) return;
     let active = true;
-    setItems([]);
-    if (!connectedAuth || loading || !startupReady) return;
-    const query = "?" + new URLSearchParams({ kind, targetId });
-    const work = session
+    const abort = new AbortController();
+    const params = new URLSearchParams({ kind, targetId });
+    if (visitId) params.set("visitId", visitId);
+    const query = "?" + params;
+    const work = profileId
       ? customerApi("/advertising/cards" + query)
-      : fetch("/api/v1/catalog/advertising/cards" + query).then(async (r) => {
-          if (!r.ok) throw Error();
+      : fetch("/api/v1/catalog/advertising/cards" + query, {
+          cache: "no-store",
+          signal: abort.signal,
+        }).then(async (r) => {
+          if (!r.ok) throw Error("Sponsored cards unavailable.");
           return r.json();
         });
     void work
-      .then((r) => {
-        if (active) setItems(r.items);
+      .then(({ items }: { items: SponsoredCard[] }) => {
+        if (active) setResult({ scope, items });
       })
       .catch(() => {});
     return () => {
       active = false;
+      abort.abort();
     };
-  }, [kind, targetId, session?.activeProfileId, !!session, loading, startupReady]);
-  if (!connectedAuth || !items.length) return null;
+  }, [canLoad, kind, targetId, visitId, profileId, scope]);
+  if (!canLoad || result?.scope !== scope || !result.items.length) return null;
+  const items = kind === "home" ? result.items.slice(0, 1) : result.items;
   return (
     <section
       aria-label="Sponsored"
       className="mx-auto my-8 max-w-[1760px] px-6 md:px-8"
     >
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className={kind === "home" ? "grid max-w-3xl" : "grid gap-5 md:grid-cols-2"}>
         {items.map((item) => (
           <a
             key={item.id}
@@ -53,6 +72,7 @@ export function SponsoredCards({
             <img
               src={item.imageUrl}
               alt=""
+              loading="lazy"
               className="aspect-video w-2/5 object-cover"
             />
             <div className="min-w-0 p-4">

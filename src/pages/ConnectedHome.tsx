@@ -2,6 +2,7 @@ import { DeferredEditorial } from "@/components/home/DeferredEditorial";
 import { RailViewport } from "@/components/home/RailViewport";
 import LifecycleRails from "@/components/home/LifecycleRails";
 import { ApiEventCard } from "@/components/home/ApiEventCard";
+import { useState } from "react";
 import { Link } from "react-router";
 import { useHomepage, homepageItem, type HomepageEntry } from "@/lib/homepage";
 import { HeroSection } from "@/components/home/HeroSection";
@@ -206,6 +207,7 @@ function EditorialSection({ section: s }: { section: any }) {
   );
 }
 export default function ConnectedHome() {
+  const [adVisitId] = useState(() => crypto.randomUUID());
   const page = useHomepage("home"),
     movies = useMovies(),
     shows = useShows(),
@@ -232,10 +234,14 @@ export default function ConnectedHome() {
           </Link>
         </section>
       ) : null}
-      <LifecycleRails />
-      <SponsoredCards
-        kind="home"
-        targetId="00000000-0000-4000-8000-000000000000"
+      <LifecycleRails
+        afterNewReleases={
+          <SponsoredCards
+            kind="home"
+            targetId="00000000-0000-4000-8000-000000000000"
+            visitId={adVisitId}
+          />
+        }
       />
       <div className="mt-2 space-y-2">
         {(page.data?.sections ?? []).map((s: any) =>

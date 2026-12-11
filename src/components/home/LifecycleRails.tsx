@@ -1,6 +1,6 @@
 import { useHomeStartupReady } from "@/lib/homeStartup";
 import { RailViewport } from "./RailViewport";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
   useCustomerSession,
@@ -160,8 +160,10 @@ function LifecycleRail({ section }: { section: any }) {
 }
 export default function LifecycleRails({
   surface = "home",
+  afterNewReleases,
 }: {
   surface?: string;
+  afterNewReleases?: ReactNode;
 }) {
   const state = useLifecycle("rails?surface=" + surface);
   if (!connectedAuth || state.profileRequired) return null;
@@ -183,7 +185,10 @@ export default function LifecycleRails({
   return (
     <>
       {(state.data?.sections ?? []).map((s: any) => (
-        <LifecycleRail key={s.kind} section={s} />
+        <Fragment key={s.kind}>
+          <LifecycleRail section={s} />
+          {s.kind === "new-releases" && afterNewReleases}
+        </Fragment>
       ))}
     </>
   );
