@@ -64,7 +64,16 @@ export function CommerceOrders() {
         }
       }
       const result = await customerApi("/commerce/orders/" + id);
-      if (viewSequence.current === sequence) setSelected(result);
+      if (viewSequence.current === sequence) {
+        setSelected(result);
+        setItems((orders) =>
+          orders.map((order) =>
+            order.id === result.id
+              ? { ...order, status: result.effective_status ?? result.status, payment_hold: result.payment_hold }
+              : order,
+          ),
+        );
+      }
     } catch (e) {
       if (viewSequence.current === sequence) setError((e as Error).message);
     }
@@ -311,7 +320,7 @@ export function CommerceOrders() {
                 ["paid", "fulfilled"].includes(selected.status) &&
                 selected.items
                   .filter(
-                    (i: any) => i.kind === "digital" && i.digital_version_id,
+                    (i: any) => i.kind === "digital" && (i.digital_version_id || i.album_package_id),
                   )
                   .map((i: any) => (
                     <a
@@ -324,7 +333,7 @@ export function CommerceOrders() {
                         i.option_id
                       }
                     >
-                      Download {i.name}
+                      {i.album_package_id ? "Download album · " + i.name : "Download " + i.name}
                     </a>
                   ))}
               <h3 className="mt-5 font-semibold">History</h3>
