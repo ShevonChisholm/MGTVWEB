@@ -39,6 +39,7 @@ export type ApiMovie = {
   eligibleTierIds: string[];
   featureUrl?:string|null;
   previewAvailable: boolean;
+  fullFilmAvailable?: boolean;
   progress?: {
     seconds: number;
     completed: boolean;

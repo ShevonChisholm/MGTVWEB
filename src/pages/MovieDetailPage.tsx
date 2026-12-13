@@ -103,11 +103,15 @@ function RemoteMovieDetail() {
         supplied={view}
         remote={movie}
       />
-      <div className="mx-auto max-w-[1760px] px-6 pb-8 md:px-8">
-        <ReportContent kind="movie" contentId={id!} />
-        <CommentsSection kind="movie" contentId={id!}/>
-      </div>
-      <SponsoredCards kind="movie" targetId={id!} />
+      {movie.fullFilmAvailable !== false && (
+        <>
+          <div className="mx-auto max-w-[1760px] px-6 pb-8 md:px-8">
+            <ReportContent kind="movie" contentId={id!} />
+            <CommentsSection kind="movie" contentId={id!} />
+          </div>
+          <SponsoredCards kind="movie" targetId={id!} />
+        </>
+      )}
     </>
   );
 }
@@ -155,6 +159,7 @@ function MovieDetailView({
     );
   }
 
+  const fullFilmAvailable = remote?.fullFilmAvailable !== false;
   return (
     <div className="min-h-screen bg-[#0A0A0A] pt-24">
       {/* Banner */}
@@ -164,7 +169,7 @@ function MovieDetailView({
         <div className="absolute inset-0 bg-gradient-to-r from-[#0A0A0A]/80 to-transparent" />
         <div className="absolute bottom-0 left-0 right-0 px-6 md:px-8 pb-10 max-w-[1760px] mx-auto">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3">
-            <Badge variant={movie.badge} />
+            {fullFilmAvailable && <Badge variant={movie.badge} />}
             <span className="text-[#A3A3A3] text-xs tracking-widest uppercase">
               {movie.genre}
             </span>
@@ -181,13 +186,13 @@ function MovieDetailView({
           </h1>
           <OriginalLabel label={remote?.originalLabel}/>
           <div className="flex gap-3 flex-wrap">
-            <ButtonLink size="lg" to={`/watch/${movie.id}`}>
+            {fullFilmAvailable && <ButtonLink size="lg" to={`/watch/${movie.id}`}>
               <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M8 5v14l11-7z" />
               </svg>
               Watch Now
-            </ButtonLink>
-            <Button
+            </ButtonLink>}
+            {fullFilmAvailable && <Button
               variant="outline"
               size="lg"
               disabled={busy}
@@ -201,14 +206,14 @@ function MovieDetailView({
               }
             >
               <EngagementIcon name="save" active={!!(remote?preference?.saved:id&&isSaved(id))}/>
-            </Button>
+            </Button>}
             {remote?.previewAvailable && (
               <ButtonLink
                 size="lg"
-                variant="outline"
+                variant={fullFilmAvailable ? "outline" : "primary"}
                 to={`/watch/${movie.id}?preview=1`}
               >
-                Watch preview
+                Watch trailer
               </ButtonLink>
             )}
           </div>
@@ -231,7 +236,8 @@ function MovieDetailView({
             {remote && (
               <Text className="mb-6 text-sm text-text-secondary">
                 Classification: {remote.classification}
-                {remote.accessTier === "premium"
+                {!fullFilmAvailable ? " · Full film unavailable"
+                  : remote.accessTier === "premium"
                   ? " · Eligible subscription required for the full film"
                   : " · Free with a customer profile"}
               </Text>
@@ -241,7 +247,7 @@ function MovieDetailView({
                 {error}
               </p>
             )}
-            <div className="flex flex-wrap items-center gap-4 mb-6 pb-6 border-b border-white/6">
+            {fullFilmAvailable && <div className="flex flex-wrap items-center gap-4 mb-6 pb-6 border-b border-white/6">
               <LikeButton
                 id={movie.id}
                 remote={
@@ -268,6 +274,7 @@ function MovieDetailView({
                 }
               />
             </div>
+            }
             <ShareBar title={movie.title} />
           </div>
           <div className="space-y-6">

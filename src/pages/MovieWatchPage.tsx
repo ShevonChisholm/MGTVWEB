@@ -83,7 +83,7 @@ export function MovieWatchPage() {
         const body = await response.json();
         if (!response.ok) throw Error(body.message);
         if (!body.previewAvailable)
-          throw Error("No preview is available for this film.");
+          throw Error("No trailer is available for this film.");
         if (active) {
           setMovie(body);
           setSource("/api/v1/catalog/movies/" + id + "/preview");
@@ -96,6 +96,8 @@ export function MovieWatchPage() {
           if (response.ok) {
             const detail = await response.json();
             if (active) setMovie(detail);
+            if (detail.fullFilmAvailable === false)
+              throw Error("The full film is currently unavailable.");
           }
           throw Error(
             "Sign in with a customer account to watch the full film.",
@@ -184,7 +186,7 @@ export function MovieWatchPage() {
                       if (video.current)
                         persist(video.current.currentTime, true);
                     }}
-                    aria-label={`${movie?.originalLabel ? movie.originalLabel + " · " : ""}${preview ? "Preview: " : ""}${movie?.title}`}
+                    aria-label={`${movie?.originalLabel ? movie.originalLabel + " · " : ""}${preview ? "Trailer: " : ""}${movie?.title}`}
                     className="h-full w-full"
                     onError={() => {
                       setError(
@@ -210,7 +212,12 @@ export function MovieWatchPage() {
                   <Button onClick={() => setRevision((x) => x + 1)}>
                     Try again
                   </Button>
-                  {!movies.session && (
+                  {!preview && movie?.fullFilmAvailable === false && movie.previewAvailable && (
+                    <ButtonLink to={`/watch/${id}?preview=1`} variant="outline">
+                      Watch trailer
+                    </ButtonLink>
+                  )}
+                  {!preview && movie?.fullFilmAvailable !== false && !movies.session && (
                     <ButtonLink
                       to={"/auth/sign-in?returnTo=" + returnTo}
                       variant="outline"
@@ -218,7 +225,7 @@ export function MovieWatchPage() {
                       Sign in
                     </ButtonLink>
                   )}
-                  {movies.profileRequired && (
+                  {!preview && movie?.fullFilmAvailable !== false && movies.profileRequired && (
                     <ButtonLink
                       to={"/profiles?returnTo=" + returnTo}
                       variant="outline"
@@ -237,11 +244,11 @@ export function MovieWatchPage() {
             </p>
             <Text as="h1" className="mt-6 font-display text-3xl">
               {movie ? movie.title : "Movie playback"}
-              {preview ? " · Preview" : ""}
+              {preview ? " · Trailer" : ""}
             </Text>
             <Text className="mt-3 text-sm text-text-secondary">
               {movie
-                ? `${movie.classification} · ${preview ? "Free preview" : filmDuration(movie.durationSeconds)}`
+                ? `${movie.classification} · ${preview ? "Free trailer" : filmDuration(movie.durationSeconds)}`
                 : ""}
             </Text>
             <Text className="mt-4 text-sm leading-relaxed text-text-secondary">
