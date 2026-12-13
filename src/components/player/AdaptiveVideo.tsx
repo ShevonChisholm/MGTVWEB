@@ -149,7 +149,7 @@ function useMediaDelivery(
             void resolve(true);
           } else void resolve(false);
         },
-        limited ? Math.max(1, expires - Date.now()) : 60000,
+        Math.min(limited ? 15000 : 60000, Math.max(1, expires - Date.now())),
       );
     }
     async function resolve(start = false) {
@@ -272,7 +272,8 @@ function useMediaDelivery(
           }
           current = delivery.url;
         }
-        expires = delivery.expiresAt ? Date.parse(delivery.expiresAt) : 0;
+        if (current === delivery.url)
+          expires = delivery.expiresAt ? Date.parse(delivery.expiresAt) : 0;
         schedule();
       } catch (error) {
         if (!disposed) {
