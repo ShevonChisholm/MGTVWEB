@@ -2,20 +2,51 @@ import { useEffect, useState } from "react";
 import { customerApi } from "@/lib/customerAuth";
 import { Text } from "@/components/ui/Text";
 import { ButtonLink } from "@/components/ui/Button";
+type AccessPeriod = {
+  id: string;
+  tierName: string;
+  status: "active" | "scheduled" | "expired" | "revoked";
+  startsAt: string;
+  endsAt: string;
+  accessActive: boolean;
+};
+
+type SubscriptionAccessState = {
+  items: AccessPeriod[];
+  entitlements: { profileLimit: number; maxVideoHeight: number; tierIds: string[] };
+};
+
 export function SubscriptionAccess() {
-  const [state, setState] = useState<any>(null),
+  const [state, setState] = useState<SubscriptionAccessState | null>(null),
     [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    void customerApi("/subscriptions")
-      .then((value) => {
-        if (active) setState(value);
-      })
-      .catch((e) => {
-        if (active) setError(e.message);
-      });
+    let timer: number | undefined;
+    async function refresh() {
+      try {
+        const value: SubscriptionAccessState = await customerApi("/subscriptions");
+        if (!active) return;
+        setState(value);
+        setError("");
+        const boundaries = value.items.flatMap((period) => {
+          if (period.accessActive) return [Date.parse(period.endsAt)];
+          return period.status === "scheduled" ? [Date.parse(period.startsAt)] : [];
+        });
+        const next = Math.min(...boundaries.filter(Number.isFinite));
+        if (Number.isFinite(next)) {
+          const delay = next - Date.now();
+          // Use a bounded retry if the browser clock is ahead of the API clock.
+          timer = window.setTimeout(refresh, delay < 0 ? 15000 : Math.min(2147483647, delay + 250));
+        }
+      } catch (error) {
+        if (active)
+          setError(error instanceof Error ? error.message : "Could not check subscription access.");
+      }
+    }
+    void refresh();
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
   }, []);
   return (
@@ -49,10 +80,9 @@ export function SubscriptionAccess() {
           </p>
           {state.items
             .filter(
-              (item: any) =>
-                item.accessActive === true || item.status === "scheduled",
+              (item) => item.accessActive || item.status === "scheduled",
             )
-            .map((item: any) => (
+            .map((item) => (
               <div
                 key={item.id}
                 className="mb-3 rounded-lg border border-gold/30 p-4"
@@ -68,11 +98,13 @@ export function SubscriptionAccess() {
                 </p>
               </div>
             ))}
-          {!state.items.some((item: any) => item.accessActive === true) && (
-            <p className="mb-4 text-sm text-text-secondary">
-              Free titles and guest previews are available. Premium full-length
-              content need an eligible active subscription.
-            </p>
+          {state.entitlements.tierIds.length === 0 && (
+            <div className="mb-3 rounded-lg border border-text-muted/25 p-4">
+              <strong className="text-gold">Free</strong>
+              <p className="mt-1 text-sm text-text-secondary">
+                Your main profile, free titles and saved history are available. Premium titles require an eligible MGTV+ plan.
+              </p>
+            </div>
           )}
           <ButtonLink to="/mgtv-plus" variant="outline">
             Explore MGTV tiers
