@@ -230,6 +230,9 @@ export function SubscriptionTiersPage() {
                     {tier.maxProfiles} profile
                     {tier.maxProfiles === 1 ? "" : "s"}
                   </li>
+                  {tier.streamLimit !== undefined && (
+                    <li>{tier.streamLimit} simultaneous {tier.streamLimit === 1 ? "stream" : "streams"}</li>
+                  )}
                   <li>
                     Up to{" "}
                     {tier.maxVideoHeight === 2160

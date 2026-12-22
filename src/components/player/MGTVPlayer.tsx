@@ -207,6 +207,8 @@ export function MGTVPlayer({ base: Base, forwarded, ...props }: Props) {
             ? "Final viewing window · resets at midnight in Jamaica"
             : `Viewing time: ${Math.ceil(detail.remainingSeconds / 60)} min left today · Jamaica time`,
         );
+      } else {
+        setMessage("");
       }
     };
     element.addEventListener("mgtv:viewing-budget", budget);
@@ -233,7 +235,12 @@ export function MGTVPlayer({ base: Base, forwarded, ...props }: Props) {
   function seek(seconds: number) {
     if (adPlaying()) return;
     const element = video.current;
-    if (element && Number.isFinite(element.duration)) {
+    if (!element) return;
+    if (element.dataset.mgtvBudgetDeferred === "true" && duration > 0) {
+      const target = Math.max(0, Math.min(seconds, duration));
+      element.dispatchEvent(new CustomEvent("mgtv:deferred-seek", { detail: target }));
+      setPosition(target);
+    } else if (Number.isFinite(element.duration)) {
       element.currentTime = Math.max(0, Math.min(seconds, element.duration));
       setPosition(element.currentTime);
     }

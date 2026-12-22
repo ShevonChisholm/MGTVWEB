@@ -18,6 +18,7 @@ export async function customerApi(
   method = "GET",
   body?: unknown,
   extraHeaders: Record<string, string> = {},
+  options: { keepalive?: boolean } = {},
 ): Promise<any> {
   const requestGeneration = authGeneration
   const headers: Record<string, string> = { ...extraHeaders }
@@ -36,6 +37,7 @@ export async function customerApi(
     method,
     headers,
     credentials: "include",
+    keepalive: options.keepalive,
     body: body === undefined ? undefined : JSON.stringify(body),
   }).catch(() => {
     throw new CustomerAuthError(

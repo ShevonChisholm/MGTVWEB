@@ -13,7 +13,7 @@ type AccessPeriod = {
 
 type SubscriptionAccessState = {
   items: AccessPeriod[];
-  entitlements: { profileLimit: number; maxVideoHeight: number; tierIds: string[] };
+  entitlements: { profileLimit: number; streamLimit?: number; maxVideoHeight: number; tierIds: string[] };
 };
 
 export function SubscriptionAccess() {
@@ -77,6 +77,8 @@ export function SubscriptionAccess() {
               ? "4K"
               : state.entitlements.maxVideoHeight + "p"}{" "}
             where a matching video is available
+            {state.entitlements.streamLimit !== undefined &&
+              ` · ${state.entitlements.streamLimit} simultaneous ${state.entitlements.streamLimit === 1 ? "stream" : "streams"}`}
           </p>
           {state.items
             .filter(

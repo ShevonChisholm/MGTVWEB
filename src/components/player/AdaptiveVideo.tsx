@@ -1,4 +1,4 @@
-import { getCustomerSession } from "@/lib/customerAuth";
+import { customerApi, getCustomerSession } from "@/lib/customerAuth";
 import { MGTVPlayer } from "./MGTVPlayer";
 import { usePlaybackAnalytics } from "@/lib/playbackAnalytics";
 import AdvertisingVideo, { advertisingSource } from "./AdvertisingVideo";
@@ -30,6 +30,9 @@ function useMediaDelivery(
   useEffect(() => {
     const video = node.current;
     if (!video || !src) return;
+    const fullVideo =
+      video.tagName === "VIDEO" &&
+      /^\/api\/v1\/customer\/(movies|episodes|music|sports|events|podcast-episodes)\/[a-f0-9-]+\/video(?:\?|$)/i.test(src);
     let disposed = false,
       hls: Hls | undefined,
       current = "",
@@ -38,7 +41,10 @@ function useMediaDelivery(
       pending = false,
       waiting = false,
       bookmark = 0,
-      requestedPlay = false;
+      requestedPlay = false,
+      replacingSource = false;
+    let streamId: string | undefined;
+    let lastPlaybackProgress = 0;
     let requestId: string | undefined,
       requestStarted = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -116,7 +122,7 @@ function useMediaDelivery(
       );
     }
     function clearSource() {
-      bookmark = video!.currentTime || bookmark;
+      if (video!.readyState >= 1) bookmark = video!.currentTime;
       hls?.destroy();
       hls = undefined;
       video!.pause();
@@ -125,16 +131,37 @@ function useMediaDelivery(
 
       current = "";
     }
+    function release(id?: string) {
+      if (id) {
+        void customerApi("/streams/" + id, "DELETE", undefined, {}, { keepalive: true })
+          .catch(() => {});
+      }
+    }
     function defer() {
       clearTimeout(timer);
       video!.dataset.mgtvBudgetDeferred = "true";
       clearSource();
+    }
+    function stopStream() {
+      requestedPlay = false;
+      replacingSource = false;
+      const previous = streamId;
+      streamId = undefined;
+      requestId = undefined;
+      expires = 0;
+      defer();
+      release(previous);
     }
     function schedule() {
       clearTimeout(timer);
       if (!expires) return;
       timer = setTimeout(
         () => {
+          if (fullVideo && Date.now() - lastPlaybackProgress > 30000) {
+            stopStream();
+            budgetEvent(null, "Playback stopped while the video was waiting. Press play to try again.");
+            return;
+          }
           if (limited) {
             if (
               video!.paused ||
@@ -143,18 +170,23 @@ function useMediaDelivery(
               video!.seeking ||
               suspendedRef.current
             ) {
-              defer();
+              if (fullVideo) stopStream();
+              else defer();
               return;
             }
             void resolve(true);
+          } else if (fullVideo) {
+            if (streamId && requestedPlay && !suspendedRef.current) void resolve(true);
           } else void resolve(false);
         },
-        Math.min(limited ? 15000 : 60000, Math.max(1, expires - Date.now())),
+        Math.min(limited ? 15000 : fullVideo ? 12000 : 60000, Math.max(1, expires - Date.now())),
       );
     }
     async function resolve(start = false) {
       if (disposed || pending) return;
       pending = true;
+      let requestedStream: string | undefined;
+      let startAfter = false;
       try {
         const api = new URL(src!, location.origin),
           descriptor =
@@ -162,6 +194,13 @@ function useMediaDelivery(
             api.pathname.startsWith("/api/v1/");
         let delivery: any = { url: src, type: "file", expiresAt: null };
         const wantsWindow = start && !suspendedRef.current;
+        if (fullVideo && wantsWindow) {
+          if (!streamId) {
+            streamId = crypto.randomUUID();
+            lastPlaybackProgress = Date.now();
+          }
+          requestedStream = streamId;
+        }
         if (descriptor) {
           const headers: Record<string, string> = {
             "X-MGTV-Playback": "descriptor",
@@ -170,6 +209,7 @@ function useMediaDelivery(
             const session = await getCustomerSession();
             if (session?.activeProfileId) headers["X-Profile-Context"] = session.activeProfileId;
           }
+          if (requestedStream) headers["X-MGTV-Stream-Id"] = requestedStream;
           if (wantsWindow) {
             if (
               !requestId ||
@@ -187,11 +227,21 @@ function useMediaDelivery(
             cache: "no-store",
             signal: abort.signal,
           });
+          if (disposed || (requestedStream && requestedStream !== streamId)) {
+            startAfter = !disposed && requestedPlay && !suspendedRef.current;
+            return;
+          }
           if (!response.ok) {
             const error = await response.json().catch(() => ({}));
+            if (fullVideo && error.code?.startsWith("STREAM_")) {
+              stopStream();
+              budgetEvent(null, error.message ?? "Press play to start a new stream.");
+              return;
+            }
             if (error.code?.startsWith("VIEWING_")) {
               limited = true;
-              defer();
+              if (fullVideo) stopStream();
+              else defer();
               budgetEvent(
                 null,
                 error.message ?? "Your viewing time is unavailable.",
@@ -202,14 +252,18 @@ function useMediaDelivery(
           }
           delivery = await response.json();
         }
-        if (disposed) return;
+        if (disposed || (requestedStream && requestedStream !== streamId)) {
+          startAfter = !disposed && requestedPlay && !suspendedRef.current;
+          return;
+        }
         const budget = delivery.viewingBudget;
         limited = !!budget?.limited;
-        if (budget) budgetEvent(budget);
-        if (budget?.deferred) {
+        if (budget || (fullVideo && delivery.streamLease)) budgetEvent(budget);
+        if (budget?.deferred || delivery.streamDeferred) {
           video!.dataset.mgtvBudgetDeferred = "true";
           if ((autoplayRef.current || requestedPlay) && !suspendedRef.current) {
-            queueMicrotask(() => void resolve(true));
+            requestedPlay = true;
+            startAfter = true;
           }
           return;
         }
@@ -224,23 +278,35 @@ function useMediaDelivery(
         ) {
           const position = video!.currentTime || bookmark,
             resume = wantsWindow || requestedPlay || !video!.paused;
+          if (fullVideo) replacingSource = true;
           if (delivery.type === "hls") {
             const { default: Hls } = await import("hls.js");
-            if (disposed) return;
+            if (disposed || (requestedStream && requestedStream !== streamId)) {
+              startAfter = !disposed && requestedPlay && !suspendedRef.current;
+              return;
+            }
             if (Hls.isSupported()) {
               hls?.destroy();
               hls = new Hls(
-                limited ? { maxBufferLength: 8, maxMaxBufferLength: 12 } : {},
+                limited
+                  ? { maxBufferLength: 8, maxMaxBufferLength: 12 }
+                  : fullVideo ? { maxBufferLength: 12, maxMaxBufferLength: 20 } : {},
               );
               hls.on(Hls.Events.ERROR, (_event, data) => {
                 if (data.fatal && !disposed) {
-                  clearSource();
+                  if (fullVideo && [403, 409].includes(data.response?.code ?? 0)) {
+                    stopStream();
+                    budgetEvent(null, "This stream closed or your plan limit was reached. Press play to try again.");
+                    return;
+                  }
+                  if (fullVideo) stopStream();
+                  else clearSource();
                   video!.dispatchEvent(new Event("error"));
                 }
               });
               hls.on(Hls.Events.MANIFEST_PARSED, () => {
                 if (position > 0) video!.currentTime = position;
-                if (resume) void video!.play().catch(() => {});
+                if (resume) void play();
               });
               hls.attachMedia(video!);
               hls.loadSource(delivery.url);
@@ -252,7 +318,7 @@ function useMediaDelivery(
                 "loadedmetadata",
                 () => {
                   if (position > 0) video!.currentTime = position;
-                  if (resume) void video!.play().catch(() => {});
+                  if (resume) void play();
                 },
                 { once: true },
               );
@@ -265,7 +331,7 @@ function useMediaDelivery(
               "loadedmetadata",
               () => {
                 if (position > 0) video!.currentTime = position;
-                if (resume) void video!.play().catch(() => {});
+                if (resume) void play();
               },
               { once: true },
             );
@@ -278,11 +344,24 @@ function useMediaDelivery(
       } catch (error) {
         if (!disposed) {
           console.warn("MGTV media authorization/delivery failed");
-          clearSource();
+          if (fullVideo) stopStream();
+          else clearSource();
           video!.dispatchEvent(new Event("error"));
         }
       } finally {
+        if (requestedStream && requestedStream !== streamId) release(requestedStream);
         pending = false;
+        if (startAfter && !disposed) queueMicrotask(() => void resolve(true));
+      }
+    }
+    async function play() {
+      try {
+        await video!.play();
+      } catch {
+        if (fullVideo && replacingSource && !disposed) {
+          stopStream();
+          budgetEvent(null, "Press play when you're ready.");
+        }
       }
     }
     const request = () => {
@@ -297,7 +376,19 @@ function useMediaDelivery(
     const restart = () => {
       bookmark = 0;
     };
+    const seekWhileDeferred = (event: Event) => {
+      const position = (event as CustomEvent<number>).detail;
+      if (Number.isFinite(position)) bookmark = position;
+    };
     const state = () => {
+      if (fullVideo && suspendedRef.current) {
+        if (streamId) stopStream();
+        return;
+      }
+      if (fullVideo && autoplayRef.current && !streamId) {
+        request();
+        return;
+      }
       if (limited) {
         if (suspendedRef.current) {
           clearTimeout(timer);
@@ -313,19 +404,30 @@ function useMediaDelivery(
     };
     const playing = () => {
         waiting = false;
+        replacingSource = false;
         schedule();
       },
       buffering = () => {
         waiting = true;
       };
-    if (
-      video.tagName === "VIDEO" &&
-      /\/customer\/(movies|episodes|music|sports|events)\/[a-f0-9-]+\/video(?:\?|$)/i.test(
-        src,
-      )
-    )
+    const paused = () => {
+      if (streamId && !replacingSource) stopStream();
+    };
+    const ended = () => {
+      if (streamId) stopStream();
+    };
+    const progress = () => {
+      if (streamId && !video.paused && !video.seeking && !waiting) lastPlaybackProgress = Date.now();
+    };
+    if (fullVideo) {
       video.dataset.mgtvBudgetDeferred = "true";
+      video.addEventListener("pause", paused);
+      video.addEventListener("ended", ended);
+      video.addEventListener("timeupdate", progress);
+      window.addEventListener("pagehide", ended);
+    }
     video.addEventListener("mgtv:budget-restart", restart);
+    video.addEventListener("mgtv:deferred-seek", seekWhileDeferred);
     video.addEventListener("mgtv:budget-play", request);
     video.addEventListener("mgtv:budget-state", state);
     video.addEventListener("playing", playing);
@@ -335,7 +437,16 @@ function useMediaDelivery(
       disposed = true;
       abort.abort();
       clearTimeout(timer);
+      if (fullVideo) {
+        video.removeEventListener("pause", paused);
+        video.removeEventListener("ended", ended);
+        video.removeEventListener("timeupdate", progress);
+        window.removeEventListener("pagehide", ended);
+        release(streamId);
+        streamId = undefined;
+      }
       video.removeEventListener("mgtv:budget-restart", restart);
+      video.removeEventListener("mgtv:deferred-seek", seekWhileDeferred);
       video.removeEventListener("mgtv:budget-play", request);
       video.removeEventListener("mgtv:budget-state", state);
       video.removeEventListener("playing", playing);
