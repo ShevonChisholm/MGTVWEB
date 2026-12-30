@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { customerApi } from "@/lib/customerAuth";
 import { Text } from "@/components/ui/Text";
 import { ButtonLink } from "@/components/ui/Button";
+import PlanChangeNotice, { type UpcomingChange } from "./PlanChangeNotice";
 type AccessPeriod = {
   id: string;
   tierName: string;
@@ -13,6 +14,7 @@ type AccessPeriod = {
 
 type SubscriptionAccessState = {
   items: AccessPeriod[];
+  upcomingPlans?: { id: string; name: string; upcoming: UpcomingChange }[];
   entitlements: { profileLimit: number; streamLimit?: number; maxVideoHeight: number; tierIds: string[] };
 };
 
@@ -32,6 +34,8 @@ export function SubscriptionAccess() {
           if (period.accessActive) return [Date.parse(period.endsAt)];
           return period.status === "scheduled" ? [Date.parse(period.startsAt)] : [];
         });
+        for (const plan of value.upcomingPlans ?? [])
+          boundaries.push(Date.parse(plan.upcoming.effectiveAt));
         const next = Math.min(...boundaries.filter(Number.isFinite));
         if (Number.isFinite(next)) {
           const delay = next - Date.now();
@@ -108,6 +112,9 @@ export function SubscriptionAccess() {
               </p>
             </div>
           )}
+          {state.upcomingPlans?.map((plan) => (
+            <PlanChangeNotice key={plan.id} name={plan.name} upcoming={plan.upcoming} />
+          ))}
           <ButtonLink to="/mgtv-plus" variant="outline">
             Explore MGTV tiers
           </ButtonLink>

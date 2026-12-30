@@ -1,3 +1,4 @@
+import PlanChangeNotice from "@/components/movies/PlanChangeNotice";
 import { useEffect, useState } from "react";
 import { customerApi, useCustomerSession } from "@/lib/customerAuth";
 import { Text } from "@/components/ui/Text";
@@ -6,7 +7,7 @@ export function SubscriptionTiersPage() {
   const { session, loading: sessionLoading } = useCustomerSession();
   const [billing, setBilling] = useState<{
     enabled: boolean;
-    items: { code: string; amountMinor: number }[];
+    items: { code: string; amountMinor: number; available?: boolean }[];
   } | null>(null);
   const [purchasing, setPurchasing] = useState("");
   const [paymentMessage, setPaymentMessage] = useState("");
@@ -132,6 +133,16 @@ export function SubscriptionTiersPage() {
       active = false;
     };
   }, [revision]);
+  useEffect(() => {
+    const next = Math.min(...tiers
+      .filter((tier) => tier.upcoming)
+      .map((tier) => Date.parse(tier.upcoming.effectiveAt)));
+    if (!Number.isFinite(next)) return;
+    const delay = next - Date.now();
+    const timer = window.setTimeout(() => setRevision((n) => n + 1),
+      delay < 0 ? 15000 : Math.min(2147483647, delay + 250));
+    return () => window.clearTimeout(timer);
+  }, [tiers]);
   return (
     <main className="min-h-screen bg-bg-base pt-24">
       <section className="mx-auto max-w-[1760px] px-6 py-10 md:px-8">
@@ -203,24 +214,26 @@ export function SubscriptionTiersPage() {
           </div>
         ) : (
           <div className="grid gap-6 md:grid-cols-3">
-            {tiers.map((tier) => (
+            {tiers.map((tier) => {
+              const item = billing?.items.find((entry) => entry.code === tier.code);
+              const amount = tier.amountMinor ?? item?.amountMinor;
+              const available = billing?.enabled && item && item.available !== false && item.amountMinor === amount;
+              return (
               <article
                 key={tier.id}
                 className={`flex flex-col rounded-2xl border bg-bg-surface p-7 ${tier.code === "gold" ? "border-gold/60" : "border-text-muted/25"}`}
               >
-                <Text as="h2" className="mb-5 font-display text-4xl text-gold">
+                <Text as="h2" className="mb-5 font-display text-4xl text-gold [overflow-wrap:anywhere]">
                   {tier.name}
                 </Text>
                 <p className="mb-6 text-2xl font-semibold">
-                  {new Intl.NumberFormat("en-JM", {
+                  {amount == null ? "Price unavailable" : new Intl.NumberFormat("en-JM", {
                     style: "currency",
                     currency: "JMD",
                     currencyDisplay: "code",
-                    maximumFractionDigits: 0,
-                  }).format(
-                    (billing?.items.find((item) => item.code === tier.code)
-                      ?.amountMinor ?? 0) / 100,
-                  )}
+                    minimumFractionDigits: 0,
+                    maximumFractionDigits: 2,
+                  }).format(amount / 100)}
                   <span className="ml-2 text-sm font-normal text-text-secondary">
                     per month
                   </span>
@@ -242,16 +255,17 @@ export function SubscriptionTiersPage() {
                   </li>
                   <li>
                     {tier.adPolicy === "none"
-                      ? "No ads"
+                      ? "No campaign ads. Sponsor credits may still appear."
                       : tier.adPolicy === "reduced"
-                        ? "Reduced ads"
+                        ? "Fewer ads. No mid-video breaks."
                         : "Standard ads"}{" "}
                   </li>
                   {tier.earlyEventNotices && (
-                    <li>Event first looks, 48 hours ahead</li>
+                    <li>Event first looks up to 48 hours early</li>
                   )}
                 </ul>
-                {billing?.enabled && session ? (
+                {tier.upcoming && <PlanChangeNotice name={tier.name} upcoming={tier.upcoming} />}
+                {available && session ? (
                   <Button
                     onClick={() => void purchase(tier.code)}
                     disabled={!!purchasing || sessionLoading}
@@ -268,16 +282,16 @@ export function SubscriptionTiersPage() {
                     variant={tier.code === "gold" ? "primary" : "outline"}
                     className="mt-auto"
                   >
-                    {billing?.enabled ? "Sign in to choose" : "View my access"}
+                    {available ? "Sign in to choose" : "View my access"}
                   </ButtonLink>
                 )}
                 <p className="mt-4 text-xs leading-relaxed text-text-secondary">
-                  {billing?.enabled
+                  {available
                     ? "Stripe sandbox · test payments only. One calendar month. Renew when you choose; no automatic charges."
                     : "Checkout is being prepared. Choosing a tier does not activate access."}
                 </p>
               </article>
-            ))}
+            );})}
           </div>
         )}
         <div className="mt-10 rounded-xl border border-text-muted/25 p-6">
