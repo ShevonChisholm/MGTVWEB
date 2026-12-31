@@ -3,7 +3,9 @@ import { customerApi } from "@/lib/customerAuth";
 import { Text } from "@/components/ui/Text";
 import { ButtonLink } from "@/components/ui/Button";
 import PlanChangeNotice, { type UpcomingChange } from "./PlanChangeNotice";
+import SubscriptionPayments, { type Payment } from "./SubscriptionPayments";
 type AccessPeriod = {
+  payment?: Payment;
   id: string;
   tierName: string;
   status: "active" | "scheduled" | "expired" | "revoked";
@@ -19,6 +21,7 @@ type SubscriptionAccessState = {
 };
 
 export function SubscriptionAccess() {
+  const [revision, reload] = useState(0);
   const [state, setState] = useState<SubscriptionAccessState | null>(null),
     [error, setError] = useState("");
   useEffect(() => {
@@ -52,7 +55,7 @@ export function SubscriptionAccess() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [revision]);
   return (
     <section
       id="subscriptions"
@@ -97,10 +100,10 @@ export function SubscriptionAccess() {
                 <p className="mt-1 text-sm text-text-secondary">
                   {item.status === "scheduled"
                     ? "Starts " +
-                      new Date(item.startsAt).toLocaleDateString() +
+                      new Date(item.startsAt).toLocaleDateString("en-GB",{timeZone:"America/Jamaica",dateStyle:"medium"}) +
                       " · ends "
                     : "Active until "}
-                  {new Date(item.endsAt).toLocaleDateString()}
+                  {new Date(item.endsAt).toLocaleDateString("en-GB",{timeZone:"America/Jamaica",dateStyle:"medium"})}
                 </p>
               </div>
             ))}
@@ -112,6 +115,7 @@ export function SubscriptionAccess() {
               </p>
             </div>
           )}
+          <SubscriptionPayments periods={state.items} reload={() => reload(value => value + 1)} />
           {state.upcomingPlans?.map((plan) => (
             <PlanChangeNotice key={plan.id} name={plan.name} upcoming={plan.upcoming} />
           ))}

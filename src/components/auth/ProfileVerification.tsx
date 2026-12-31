@@ -8,7 +8,7 @@ export default function ProfileVerification({
   purpose = "manage",
 }: {
   onVerified: () => Promise<void> | void;
-  purpose?: "select" | "manage";
+  purpose?: "select" | "manage" | "refund";
 }) {
   const [method, setMethod] = useState<"password" | "pin">(
       purpose === "select" ? "pin" : "password",
@@ -33,7 +33,7 @@ export default function ProfileVerification({
       <p>
         {purpose === "select"
           ? "Enter the account’s parental PIN or password to open this profile."
-          : "Use the account password or parental PIN to manage your household’s profiles."}
+          : purpose === "refund" ? "Use your account password or parental PIN to send this refund request." : "Use the account password or parental PIN to manage your household’s profiles."}
       </p>
       <div className="pf-methods" role="group" aria-label="Verification method">
         {(["pin", "password"] as const).map((m) => (
@@ -106,7 +106,7 @@ export default function ProfileVerification({
               ? "Checking…"
               : purpose === "select"
                 ? "Unlock & continue"
-                : "Continue to management"}
+                : purpose === "refund" ? "Verify and send request" : "Continue to management"}
           </Button>
         </fieldset>
       </form>

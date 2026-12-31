@@ -65,7 +65,7 @@ export default function ConnectedAccount() {
               description="Set or replace your account’s shared parental PIN"
             />
           </div>
-          <SubscriptionAccess />
+          <SubscriptionAccess key={session.account.id + "/" + session.activeProfileId} />
           {session.activeProfileId && <NotificationPreferences />}
           <section className="mt-10 rounded-xl border border-white/10 p-6">
             <h2 className="mb-5 text-xl">Your account, your control</h2>

@@ -1,3 +1,4 @@
+import { RefundPolicy } from "@/components/movies/SubscriptionPayments";
 import PlanChangeNotice from "@/components/movies/PlanChangeNotice";
 import { useEffect, useState } from "react";
 import { customerApi, useCustomerSession } from "@/lib/customerAuth";
@@ -28,6 +29,10 @@ export function SubscriptionTiersPage() {
         );
         if (!active) return;
         setPaymentError("");
+        if (state.paymentStatus && state.paymentStatus !== "none") {
+          setPaymentMessage("There’s an update about this payment. See Payments & refunds under Your access.");
+          return;
+        }
         if (state.status === "paid") {
           setPaymentMessage(
             "Payment verified. Your month of MGTV access is ready or scheduled after your current access.",
@@ -156,6 +161,7 @@ export function SubscriptionTiersPage() {
           Three ways to make room for your people. Profile and quality limits
           follow your account; each premium film lists which tiers can watch.
         </p>
+        <RefundPolicy />
         {paymentMessage && (
           <p
             role="status"
