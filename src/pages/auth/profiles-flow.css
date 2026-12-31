@@ -258,38 +258,6 @@
   line-height: 1.8;
   color: #aaa;
 }
-.pf-verify > .pf-feature-icon {
-  display: flex;
-  width: 56px;
-  height: 56px;
-  align-items: center;
-  justify-content: center;
-  background: #c9a84c12;
-  color: #c9a84c;
-  border-radius: 12px;
-  margin-bottom: 24px;
-}
-.pf-methods {
-  display: flex;
-  gap: 8px;
-  margin: 24px 0;
-  flex-wrap: wrap;
-}
-.pf-methods button {
-  border: 1px solid #ffffff20;
-  background: transparent;
-  color: #aaa;
-  border-radius: 7px;
-  padding: 10px 12px;
-  font-size: 12px;
-  min-height: 42px;
-  cursor: pointer;
-}
-.pf-methods button[aria-pressed="true"] {
-  border-color: #c9a84c88;
-  background: #c9a84c0c;
-  color: #c9a84c;
-}
 .pf-error {
   padding: 16px;
   border: 1px solid #fb718580;
@@ -315,7 +283,6 @@
   font-size: 13px;
   margin-bottom: 24px;
 }
-.pf-unlock-identity,
 .pf-edit-identity {
   display: flex;
   align-items: center;
@@ -352,6 +319,9 @@
   overflow: hidden;
 }
 .pf-setting {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 18px;

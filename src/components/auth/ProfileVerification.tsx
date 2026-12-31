@@ -1,115 +1,230 @@
-import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/Button";
-import { PasswordField } from "@/components/auth/PasswordField";
-import { customerApi } from "@/lib/customerAuth";
-import { ProfileIcon } from "./ProfileVisual";
-export default function ProfileVerification({
-  onVerified,
-  purpose = "manage",
-}: {
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { DialogSurface } from "@/components/shared/SessionDialog";
+import { customerApi, CustomerAuthError } from "@/lib/customerAuth";
+import { ProfileAvatar, ProfileIcon } from "./ProfileVisual";
+import type { CustomerProfile } from "./CustomerProfileEditor";
+import { Glyph, SignField, SixDigits } from "./SignInFields";
+import "./sign-in.css";
+import "./profile-verification.css";
+
+const actions = {
+  select: ["Unlock profile", "Unlock & continue"],
+  manage: ["Manage profiles", "Continue"],
+  create: ["Add a profile", "Continue"],
+  setup: ["Set parental PIN", "Save parental PIN"],
+  refund: ["Confirm refund request", "Verify and send request"],
+  notifications: ["Confirm email preferences", "Verify and save preferences"],
+} as const;
+
+type Props = {
   onVerified: () => Promise<void> | void;
-  purpose?: "select" | "manage" | "refund";
-}) {
-  const [method, setMethod] = useState<"password" | "pin">(
-      purpose === "select" ? "pin" : "password",
-    ),
-    [secret, setSecret] = useState(""),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  const errorRef = useRef<HTMLParagraphElement>(null);
+  onClose: () => void;
+} & (
+  | { purpose: "select"; profile: CustomerProfile }
+  | { purpose: Exclude<keyof typeof actions, "select">; profile?: never }
+);
+
+export default function ProfileVerification({
+  purpose,
+  profile,
+  onVerified,
+  onClose,
+}: Props) {
+  const passwordId = useId();
+  const form = useRef<HTMLFormElement>(null);
+  const [pinMode, setPinMode] = useState(purpose === "select");
+  const [password, setPassword] = useState("");
+  const [pin, setPin] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const setup = purpose === "setup";
+  const [heading, action] = actions[purpose];
+  const title = profile ? "Unlock " + profile.name : heading;
+  const canSubmit = setup
+    ? !!password && pin.length === 6 && confirm.length === 6
+    : pinMode
+      ? pin.length === 6
+      : !!password;
+
   useEffect(() => {
-    if (error) errorRef.current?.focus();
-  }, [error]);
+    form.current?.querySelector("input")?.focus();
+  }, [pinMode]);
+
+  function clearFields() {
+    setPassword("");
+    setPin("");
+    setConfirm("");
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !canSubmit) return;
+    if (setup && pin !== confirm) {
+      setConfirm("");
+      setError("The PINs don’t match. Enter the second PIN again.");
+      form.current
+        ?.querySelector<HTMLInputElement>("[data-confirm-pin] input")
+        ?.focus();
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      if (setup) {
+        await customerApi("/auth/parent/pin", "POST", { password, pin });
+      } else if (pinMode) {
+        await customerApi("/auth/parent/verify-pin", "POST", { pin });
+      } else {
+        await customerApi("/auth/parent/verify-password", "POST", { password });
+      }
+      clearFields();
+      // A route change or sign-out while verifying cancels the pending action.
+      if (form.current?.isConnected) await onVerified();
+    } catch (e) {
+      clearFields();
+      setError(
+        e instanceof CustomerAuthError &&
+          e.code === "PARENT_VERIFICATION_FAILED"
+          ? pinMode
+            ? "That PIN didn’t work. Try again or use your account password."
+            : "Check your account password and try again."
+          : e instanceof Error
+            ? e.message
+            : "Couldn’t verify your account. Try again.",
+      );
+      requestAnimationFrame(() =>
+        form.current?.querySelector("input")?.focus(),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <div className="pf-panel pf-verify">
-      <span className="pf-feature-icon">
-        <ProfileIcon name="lock" size={27} />
-      </span>
-      <h2>
-        {purpose === "select"
-          ? "A little extra protection"
-          : "Confirm it’s you"}
-      </h2>
-      <p>
-        {purpose === "select"
-          ? "Enter the account’s parental PIN or password to open this profile."
-          : purpose === "refund" ? "Use your account password or parental PIN to send this refund request." : "Use the account password or parental PIN to manage your household’s profiles."}
-      </p>
-      <div className="pf-methods" role="group" aria-label="Verification method">
-        {(["pin", "password"] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            aria-pressed={method === m}
-            disabled={busy}
-            onClick={() => {
-              setMethod(m);
-              setSecret("");
-              setError("");
-            }}
-          >
-            {m === "pin" ? "Parental PIN" : "Account password"}
-          </button>
-        ))}
-      </div>
-      {error && (
-        <p ref={errorRef} tabIndex={-1} role="alert" className="pf-error">
-          {error}
+    <DialogSurface
+      title={title}
+      className="profile-dialog"
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+    >
+      <div className="profile-dialog-body">
+        {profile ? (
+          <div className="profile-dialog-person">
+            <ProfileAvatar
+              small
+              name={profile.name}
+              avatar={profile.avatar}
+              src={profile.avatarUrl}
+              type={profile.type}
+            />
+            <span>
+              <ProfileIcon name="lock" size={15} />
+            </span>
+          </div>
+        ) : (
+          <div className="profile-dialog-icon">
+            <ProfileIcon name={setup ? "shield" : "lock"} size={26} />
+          </div>
+        )}
+        <h2>{title}</h2>
+        <p>
+          {setup
+            ? "This six-digit PIN applies to all locked profiles on your account."
+            : pinMode
+              ? "Enter your six-digit parental PIN."
+              : "Enter your account password to continue."}
         </p>
-      )}
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (busy) return;
-          setBusy(true);
-          setError("");
-          try {
-            await customerApi(
-              "/auth/parent/verify-" + method,
-              "POST",
-              method === "pin" ? { pin: secret } : { password: secret },
-            );
-            setSecret("");
-            await onVerified();
-          } catch (e) {
-            setSecret("");
-            setError(
-              e instanceof Error
-                ? e.message
-                : "Verification could not be completed.",
-            );
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <fieldset disabled={busy}>
-          <PasswordField
-            key={method}
-            label={method === "pin" ? "Parental PIN" : "Account password"}
-            required
-            inputMode={method === "pin" ? "numeric" : undefined}
-            pattern={method === "pin" ? "[0-9]{6}" : undefined}
-            minLength={method === "pin" ? 6 : undefined}
-            maxLength={method === "pin" ? 6 : 128}
-            autoComplete={method === "pin" ? "off" : "current-password"}
-            value={secret}
-            onChange={(e) => setSecret(e.target.value)}
-            hint={
-              method === "pin"
-                ? "Use the six-digit PIN set for this account. You can use the account password instead."
-                : undefined
-            }
-          />
-          <Button type="submit" className="mt-6 w-full">
-            {busy
-              ? "Checking…"
-              : purpose === "select"
-                ? "Unlock & continue"
-                : purpose === "refund" ? "Verify and send request" : "Continue to management"}
-          </Button>
-        </fieldset>
-      </form>
-    </div>
+        <form ref={form} onSubmit={submit} aria-busy={busy}>
+          <fieldset disabled={busy}>
+            {!pinMode && (
+              <SignField
+                id={passwordId}
+                label="Account password"
+                type="password"
+                required
+                maxLength={128}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setError("");
+                }}
+              />
+            )}
+            {(setup || pinMode) && (
+              <div>
+                {setup && (
+                  <span className="profile-pin-label">New parental PIN</span>
+                )}
+                <SixDigits
+                  masked
+                  label={setup ? "New parental PIN" : "Parental PIN"}
+                  value={pin}
+                  change={(v) => {
+                    setPin(v);
+                    setError("");
+                  }}
+                  invalid={!setup && !!error}
+                />
+              </div>
+            )}
+            {setup && (
+              <div data-confirm-pin>
+                <span className="profile-pin-label">Confirm parental PIN</span>
+                <SixDigits
+                  masked
+                  label="Confirm parental PIN"
+                  value={confirm}
+                  change={(v) => {
+                    setConfirm(v);
+                    setError("");
+                  }}
+                  invalid={!!error && !!pin}
+                />
+              </div>
+            )}
+            {error && (
+              <div className="profile-dialog-error" role="alert">
+                {error}
+              </div>
+            )}
+            <button
+              type="submit"
+              className="entry-primary"
+              disabled={!canSubmit || busy}
+            >
+              {busy ? (setup ? "Saving…" : "Checking…") : action}
+              {!busy && <Glyph name="next" />}
+            </button>
+            {!setup && (
+              <button
+                type="button"
+                className="profile-dialog-switch"
+                onClick={() => {
+                  clearFields();
+                  setError("");
+                  setPinMode(!pinMode);
+                }}
+              >
+                {pinMode
+                  ? "Use account password instead"
+                  : "Use parental PIN instead"}
+              </button>
+            )}
+          </fieldset>
+        </form>
+        <button
+          type="button"
+          className="profile-dialog-close"
+          disabled={busy}
+          aria-label="Close"
+          onClick={onClose}
+        >
+          <ProfileIcon name="close" size={22} />
+        </button>
+      </div>
+    </DialogSurface>
   );
 }

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { PasswordField } from "@/components/auth/PasswordField";
 import {
   CustomerProfileEditor,
   type CustomerProfile,
@@ -55,7 +54,15 @@ export default function ConnectedProfiles() {
     navigate = useNavigate(),
     { pathname } = useLocation(),
     [params] = useSearchParams();
-  const { view, id } = profileRoute(pathname);
+  const { view: route, id } = profileRoute(pathname);
+  // Old security and unlock links use the same chooser and dialog as a tile click.
+  const view = route === "unlock" || route === "security" ? "choose" : route;
+  const [dialog, setDialog] = useState<
+    "setup" | "create" | "manage" | { unlock: string } | null
+  >(null);
+  const pending = dialog === "manage" || dialog === "create" ? dialog : null;
+  const unlockId =
+    dialog && typeof dialog === "object" ? dialog.unlock : undefined;
   const [profiles, setProfiles] = useState<CustomerProfile[]>([]),
     [limit, setLimit] = useState(1),
     [loaded, setLoaded] = useState(false),
@@ -85,7 +92,25 @@ export default function ConnectedProfiles() {
     proof?.account === session?.account.id ? (proof?.until ?? 0) : 0,
   );
   const verified = !forceProof && verifiedUntil > Date.now();
-  const management = !["choose", "unlock", "security"].includes(view);
+  const management = view !== "choose";
+  const needsProof = management && !verified;
+  const unlock =
+    ready && view === "choose"
+      ? profiles.find(
+          (p) => p.id === (unlockId || (route === "unlock" ? id : undefined)),
+        )
+      : undefined;
+  const hasSetup =
+    route === "security" ||
+    (dialog === "setup" && view === "settings" && !!profile);
+  function dismiss() {
+    setDialog(null);
+    if (route === "unlock" || route === "security" || needsProof)
+      navigate(path(), { replace: true });
+  }
+  useEffect(() => {
+    setDialog(null);
+  }, [pathname, session?.account.id]);
   useEffect(() => {
     const timer = setTimeout(() => titleRef.current?.focus(), 0);
     setError("");
@@ -145,26 +170,30 @@ export default function ConnectedProfiles() {
     setLoaded(true);
     authChanged();
   }
-  async function select(p: CustomerProfile) {
+  async function select(p: CustomerProfile, afterVerification = false) {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
       await customerApi("/auth/profile", "POST", { profileId: p.id });
+      setDialog(null);
       authChanged();
       const current = await getCustomerSession();
-      if (current?.activeProfileId !== p.id)
-        throw Error(
+      if (current?.activeProfileId !== p.id) {
+        setError(
           "This profile is no longer available. Refresh profiles and choose again.",
         );
+        return;
+      }
       navigate(destination, { replace: true });
     } catch (e) {
       if (
         e instanceof CustomerAuthError &&
-        e.code === "PARENT_VERIFICATION_REQUIRED"
+        e.code === "PARENT_VERIFICATION_REQUIRED" &&
+        !afterVerification
       ) {
-        navigate(path("/unlock/" + p.id));
-        throw e;
+        setDialog({ unlock: p.id });
+        return;
       }
       throw e;
     } finally {
@@ -178,21 +207,17 @@ export default function ConnectedProfiles() {
         ? "Make it their own."
         : view === "create"
           ? "Make room for someone."
-          : view === "unlock"
-            ? "Your profile. Your space."
-            : view === "security"
-              ? "Keep your household protected."
-              : profile
-                ? view === "settings"
-                  ? profile.name
-                  : view === "identity"
-                    ? "A name. A little personality."
-                    : view === "preferences"
-                      ? "In your rhythm."
-                      : view === "policy"
-                        ? "The right space for them."
-                        : "Remove this profile?"
-                : "Profile not found";
+          : profile
+            ? view === "settings"
+              ? profile.name
+              : view === "identity"
+                ? "A name. A little personality."
+                : view === "preferences"
+                  ? "In your rhythm."
+                  : view === "policy"
+                    ? "The right space for them."
+                    : "Remove this profile?"
+            : "Profile not found";
   function verifiedNow() {
     setForceProof(false);
     // Verification changes parental proof, not the signed-in identity. Keep the
@@ -219,7 +244,7 @@ export default function ConnectedProfiles() {
           <Link
             className="pf-back"
             to={path(
-              view === "manage" || view === "unlock"
+              view === "manage"
                 ? ""
                 : view === "settings" || view === "create"
                   ? "/manage"
@@ -229,9 +254,7 @@ export default function ConnectedProfiles() {
             )}
           >
             <ProfileIcon name="back" size={17} />
-            {view === "unlock" || view === "manage"
-              ? "Back to profiles"
-              : "Back"}
+            {view === "manage" ? "Back to profiles" : "Back"}
           </Link>
         )}
         <div className="pf-heading">
@@ -294,13 +317,25 @@ export default function ConnectedProfiles() {
           )
         ) : (
           <>
-            {management && !verified && (
+            {(needsProof || pending) && !hasSetup && (
               <ProfileVerification
                 key={session.account.id + ":manage"}
-                onVerified={verifiedNow}
+                purpose={
+                  pending === "create" || view === "create"
+                    ? "create"
+                    : "manage"
+                }
+                onClose={dismiss}
+                onVerified={() => {
+                  verifiedNow();
+                  if (pending) {
+                    setDialog(null);
+                    navigate(path("/" + pending));
+                  }
+                }}
               />
             )}
-            <div hidden={management && !verified}>
+            <div hidden={needsProof}>
               {["choose", "manage"].includes(view) && (
                 <>
                   <div className="pf-tiles">
@@ -317,6 +352,11 @@ export default function ConnectedProfiles() {
                           disabled={
                             busy || (view === "choose" && p.available === false)
                           }
+                          aria-haspopup={
+                            view === "choose" && p.requirePin
+                              ? "dialog"
+                              : undefined
+                          }
                           aria-label={
                             (view === "manage" ? "Manage " : "Choose ") +
                             p.name +
@@ -327,8 +367,7 @@ export default function ConnectedProfiles() {
                           onClick={() => {
                             setError("");
                             if (view === "manage") navigate(path("/" + p.id));
-                            else if (p.requirePin)
-                              navigate(path("/unlock/" + p.id));
+                            else if (p.requirePin) setDialog({ unlock: p.id });
                             else
                               void select(p).catch((e) =>
                                 setError(
@@ -383,6 +422,19 @@ export default function ConnectedProfiles() {
                           className="pf-add"
                           to={path("/create")}
                           aria-label="Add profile"
+                          aria-haspopup={!verified ? "dialog" : undefined}
+                          onClick={(e) => {
+                            if (
+                              !verified &&
+                              !e.metaKey &&
+                              !e.ctrlKey &&
+                              !e.shiftKey &&
+                              !e.altKey
+                            ) {
+                              e.preventDefault();
+                              setDialog("create");
+                            }
+                          }}
                         >
                           <span>
                             <ProfileIcon name="plus" size={42} />
@@ -397,7 +449,12 @@ export default function ConnectedProfiles() {
                     {view === "choose" ? (
                       <Button
                         variant="outline"
-                        onClick={() => navigate(path("/manage"))}
+                        aria-haspopup={!verified ? "dialog" : undefined}
+                        onClick={() =>
+                          verified
+                            ? navigate(path("/manage"))
+                            : setDialog("manage")
+                        }
                       >
                         <ProfileIcon name="edit" size={17} /> Manage profiles
                       </Button>
@@ -429,45 +486,27 @@ export default function ConnectedProfiles() {
                   )}
                 </>
               )}
-              {view === "unlock" &&
-                (profile ? (
-                  <>
-                    <div className="pf-unlock-identity">
-                      <ProfileAvatar
-                        small
-                        name={profile.name}
-                        avatar={profile.avatar}
-                        src={profile.avatarUrl}
-                      />
-                      <strong>{profile.name}</strong>
-                    </div>
-                    {profile.available === false ? (
-                      <div className="pf-panel">
-                        <p>
-                          This saved profile is outside your current plan’s
-                          allowance.
-                        </p>
-                        <ButtonLink to={path()}>
-                          Choose another profile
-                        </ButtonLink>
-                      </div>
-                    ) : (
-                      <ProfileVerification
-                        key={profile.id}
-                        purpose="select"
-                        onVerified={async () => {
-                          await verifiedNow();
-                          await select(profile);
-                        }}
-                      />
-                    )}
-                  </>
-                ) : (
-                  <p className="pf-error">
-                    This profile is no longer available. Return to the chooser
-                    and refresh.
+              {unlock && unlock.available !== false && (
+                <ProfileVerification
+                  key={session.account.id + ":" + unlock.id}
+                  purpose="select"
+                  profile={unlock}
+                  onClose={dismiss}
+                  onVerified={async () => {
+                    verifiedNow();
+                    await select(unlock, true);
+                  }}
+                />
+              )}
+              {route === "unlock" &&
+                (!profile || profile.available === false) && (
+                  <p className="pf-error" role="alert">
+                    This profile is unavailable.{" "}
+                    <Link to={path()} replace>
+                      Choose another profile
+                    </Link>
                   </p>
-                ))}
+                )}
               {view === "settings" && profile && (
                 <>
                   <div className="pf-profile-summary">
@@ -511,7 +550,10 @@ export default function ConnectedProfiles() {
                       description="Protected switching, maturity and daily viewing limits"
                     />
                     <ProfileSettingLink
-                      to={path("/security")}
+                      onClick={() => {
+                        setNotice("");
+                        setDialog("setup");
+                      }}
                       icon="lock"
                       title="Account parental PIN"
                       description="Set or replace the shared parental PIN"
@@ -599,18 +641,23 @@ export default function ConnectedProfiles() {
                   </div>
                 )}
               {(view === "missing" ||
-                (id && !profile && view !== "unlock")) && (
+                (id && !profile && route !== "unlock")) && (
                 <div className="pf-panel">
                   <p>This profile could not be found in your account.</p>
                   <ButtonLink to={path("/manage")}>Back to profiles</ButtonLink>
                 </div>
               )}
-              {view === "security" && (
-                <PinSetup
-                  onSaved={() => {
+              {hasSetup && (
+                <ProfileVerification
+                  key={session.account.id + ":setup"}
+                  purpose="setup"
+                  onClose={dismiss}
+                  onVerified={() => {
                     verifiedNow();
                     setNotice("Your parental PIN is saved.");
-                    navigate(path("/manage"));
+                    setDialog(null);
+                    if (route === "security")
+                      navigate(path("/manage"), { replace: true });
                   }}
                 />
               )}
@@ -621,90 +668,6 @@ export default function ConnectedProfiles() {
       <footer className="pf-footer">
         Your profile keeps your picks, progress and preferences together.
       </footer>
-    </div>
-  );
-}
-function PinSetup({ onSaved }: { onSaved: () => void }) {
-  const [password, setPassword] = useState(""),
-    [pin, setPin] = useState(""),
-    [confirm, setConfirm] = useState(""),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  return (
-    <div className="pf-panel">
-      <p className="mb-6 text-sm text-text-secondary">
-        This is the shared parental PIN for this account. Verify with your
-        account password to set or replace it.
-      </p>
-      {error && (
-        <p role="alert" className="pf-error">
-          {error}
-        </p>
-      )}
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (busy) return;
-          setError("");
-          if (pin !== confirm) {
-            setError("The PINs do not match.");
-            return;
-          }
-          setBusy(true);
-          try {
-            await customerApi("/auth/parent/pin", "POST", { password, pin });
-            setPassword("");
-            setPin("");
-            setConfirm("");
-            authChanged();
-            onSaved();
-          } catch (e) {
-            setError(
-              e instanceof Error
-                ? e.message
-                : "The parental PIN could not be saved.",
-            );
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <fieldset disabled={busy} className="space-y-5">
-          <PasswordField
-            label="Account password"
-            required
-            autoComplete="current-password"
-            maxLength={128}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <PasswordField
-            label="New parental PIN"
-            required
-            inputMode="numeric"
-            pattern="[0-9]{6}"
-            minLength={6}
-            maxLength={6}
-            autoComplete="off"
-            value={pin}
-            onChange={(e) => setPin(e.target.value)}
-          />
-          <PasswordField
-            label="Confirm parental PIN"
-            required
-            inputMode="numeric"
-            pattern="[0-9]{6}"
-            minLength={6}
-            maxLength={6}
-            autoComplete="off"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-          />
-          <Button type="submit">
-            {busy ? "Saving…" : "Save parental PIN"}
-          </Button>
-        </fieldset>
-      </form>
     </div>
   );
 }

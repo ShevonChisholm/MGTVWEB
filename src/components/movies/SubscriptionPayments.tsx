@@ -228,7 +228,11 @@ export default function SubscriptionPayments({
                     </p>
                   )}
                   {verify && (
-                    <ProfileVerification purpose="refund" onVerified={submit} />
+                    <ProfileVerification
+                      purpose="refund"
+                      onClose={() => setVerify(false)}
+                      onVerified={submit}
+                    />
                   )}
                   <div className="flex flex-wrap gap-2">
                     {!verify && (

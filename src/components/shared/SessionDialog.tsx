@@ -6,17 +6,17 @@ import { Text } from "@/components/ui/Text"
 let openDialogs = 0
 let previousOverflow = ""
 
-export function SessionDialog({
+export function DialogSurface({
   title,
+  className,
   onClose,
   children,
-  placement = "center",
   initialFocus,
 }: {
   title: string
   onClose: () => void
   children: ReactNode
-  placement?: "center" | "drawer"
+  className: string
   initialFocus?: RefObject<HTMLElement | null>
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -83,12 +83,39 @@ export function SessionDialog({
       tabIndex={-1}
       aria-label={title}
       onCancel={(event) => {
+        event.preventDefault()
         event.stopPropagation()
         onClose()
       }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
+      className={className}
+    >
+      {children}
+    </dialog>,
+    document.body,
+  )
+}
+
+export function SessionDialog({
+  title,
+  onClose,
+  children,
+  placement = "center",
+  initialFocus,
+}: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+  placement?: "center" | "drawer"
+  initialFocus?: RefObject<HTMLElement | null>
+}) {
+  return (
+    <DialogSurface
+      title={title}
+      onClose={onClose}
+      initialFocus={initialFocus}
       className={`fixed w-full overflow-y-auto border border-text-muted/30 bg-bg-surface p-5 text-text-primary backdrop:bg-bg-base/90 md:p-8 ${
         placement === "drawer"
           ? "inset-y-0 left-auto right-0 m-0 h-dvh max-h-dvh max-w-md"
@@ -104,7 +131,6 @@ export function SessionDialog({
         </Button>
       </div>
       {children}
-    </dialog>,
-    document.body,
+    </DialogSurface>
   )
 }

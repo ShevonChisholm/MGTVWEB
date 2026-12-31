@@ -1,18 +1,24 @@
 # Customer profile selection flow
 
-28 October 2026. Implemented, checked locally and deployed to the stable disposable customer preview.
+The connected app uses a shared dialog for profile verification and parental PIN setup. The rollout notes below describe the earlier chooser release.
 
 ## Experience
 
 Customer sign-in leads to the standalone /profiles chooser, including one-profile accounts. MGTV branding, charcoal/gold surfaces, diagonal-corner avatar tiles, concise labels and lock/pencil/plus icons keep selection visual. The application navigation, footer, account settings and audio dock do not crowd the chooser. Entering profile flow pauses audio while keeping its element, queue and resume state mounted.
 
-Selecting an unprotected profile confirms it through the existing API and continues to a validated internal return destination. Selecting a protected profile opens /profiles/unlock/:id, even when recent parental proof exists. The separate challenge offers the account password or six-digit shared parental PIN. This increment does not introduce individual profile credentials. Incorrect verification stays blocked. Parent verification does not invalidate the signed-in identity or discard a mounted editor; profile selection then refreshes authoritative session identity before continuing.
+Selecting an unlocked profile continues directly to the validated return destination after MGTV confirms the selected profile. Selecting a protected profile keeps the chooser in place and opens a dialog with the selected avatar, profile name and six masked PIN boxes. This prompt appears even after recent parental verification. The account password remains available as a fallback. If a previously unlocked profile now needs verification, the server response opens the same dialog.
 
-Manage Profiles is a separate mode with edit overlays and Done. It requires recent server parental proof, not simply choosing an adult profile. Each profile has a settings hub and separate name/avatar, language/playback, parental policy and deletion views. Shared PIN setup remains a separate account-level screen; /parental-controls preserves its legacy entry. The main adult profile remains undeletable. The existing mutation handlers retain ownership, CSRF, version preconditions and idempotency.
+The PIN belongs to the household. Account and individual profile settings both open the same setup dialog. The account holder enters their password and the new PIN twice. The existing `/profiles/security`, `/parental-controls` and `/profiles/unlock/:id` links remain usable. A denied attempt leaves the profile unchanged. Closing with Escape, the close button or the backdrop clears the inputs and returns focus to the originating control.
+
+Profile management and creation require current parental verification. The same dialog handles re-verification when a session’s parental authorization expires. Refund requests and protected email preference changes identify the action being confirmed. The existing API enforces identity, authorization, CSRF, version checks and idempotency. Each profile retains its individual settings and the main profile cannot be deleted.
 
 Add appears only below the server allowance: Free/Roots 1, Rhythm 3, Gold 5, absolute maximum 5. Direct Add navigation at capacity shows an explanatory state without a creation form. Saved excess profiles remain managed according to existing API availability policy. No tier is inferred from a role or a client-stored plan. Account settings retain subscriptions, notification preferences and sign-out separately.
 
-## Verification
+## Local dialog checks
+
+The connected build was checked against an isolated local API and disposable household. The checks covered an incorrect PIN, a valid PIN, the account password fallback, direct switching, cancellation and focus return, keeping the intended destination, confirmation mismatch, replacing the PIN and unlocking with the replacement. The setup dialog was opened from Account and profile settings. Narrow layouts were checked at 320 and 390 pixels. No real PINs, refunds or email changes were used.
+
+## Earlier chooser verification
 
 - TypeScript and production build passed; existing HLS chunk-size warning remains.
 - Safe-return/chooser-loop and profile-limit boundary checks passed. Eleven shared-session checks, existing access/playback/startup/route checks passed.

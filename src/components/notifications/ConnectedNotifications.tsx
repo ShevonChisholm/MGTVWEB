@@ -1,7 +1,12 @@
 import {LoadingSkeleton} from "@/components/shared/LoadingSkeleton";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { customerApi, useCustomerSession } from "@/lib/customerAuth";
+import {
+  customerApi,
+  CustomerAuthError,
+  useCustomerSession,
+} from "@/lib/customerAuth";
+import ProfileVerification from "@/components/auth/ProfileVerification";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
 const categories = ["Shows", "Movies", "Music", "Events", "Awards", "System"];
@@ -321,6 +326,7 @@ export function ConnectedNotificationFeed({
 }
 export function NotificationPreferences() {
   const { session } = useCustomerSession();
+  const [verify, setVerify] = useState(false);
   const [p, setP] = useState<any>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -329,6 +335,7 @@ export function NotificationPreferences() {
   useEffect(() => {
     let active = true;
     setP(null);
+    setVerify(false);
     if (session?.activeProfileId)
       void customerApi("/notifications/preferences", "GET", undefined, h())
         .then((r) => {
@@ -344,6 +351,7 @@ export function NotificationPreferences() {
   async function save() {
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       const r = await customerApi(
         "/notifications/preferences",
@@ -355,6 +363,13 @@ export function NotificationPreferences() {
       setNotice("Your notification preferences are saved.");
       window.dispatchEvent(new Event("mgtv-notifications"));
     } catch (e) {
+      if (
+        e instanceof CustomerAuthError &&
+        e.code === "PARENT_VERIFICATION_REQUIRED"
+      ) {
+        setVerify(true);
+        return;
+      }
       setError(
         e instanceof Error ? e.message : "Preferences could not be saved.",
       );
@@ -423,10 +438,20 @@ export function NotificationPreferences() {
           </label>
           <p className="text-xs leading-relaxed text-text-secondary">
             Email defaults to off. Only the main adult profile can manage
-            account email; changing it requires recent password or parental PIN
-            verification in Account & security. Browser push is not available
+            account email. We may ask for your password or parental PIN
+            before saving changes. Browser push is not available
             yet. These settings affect future deliveries.
           </p>
+          {verify && (
+            <ProfileVerification
+              purpose="notifications"
+              onClose={() => setVerify(false)}
+              onVerified={async () => {
+                setVerify(false);
+                await save();
+              }}
+            />
+          )}
           <Button disabled={busy} onClick={() => void save()}>
             Save preferences
           </Button>

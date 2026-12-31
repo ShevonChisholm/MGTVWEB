@@ -8,6 +8,7 @@ export const avatarPalette: Record<string, string> = {
   purple: "#c084fc",
 };
 const paths: Record<string, string> = {
+  close: "M6 6l12 12M18 6 6 18",
   lock: "M5 10h14v11H5zM8 10V6a4 4 0 0 1 8 0v4",
   edit: "m15 3 6 6-12 12H3v-6L15 3Zm-3 3 6 6",
   plus: "M12 4v16M4 12h16",
@@ -100,22 +101,20 @@ export function ProfileAvatar({
 }
 export function ProfileSettingLink({
   to,
+  onClick,
   icon,
   title,
   description,
   danger = false,
-}: {
-  to: string;
+}: ({ to: string; onClick?: never } | { to?: never; onClick: () => void }) & {
   icon: string;
   title: string;
   description: string;
   danger?: boolean;
 }) {
-  return (
-    <Link
-      className={"pf-setting " + (danger ? "pf-setting--danger" : "")}
-      to={to}
-    >
+  const className = "pf-setting " + (danger ? "pf-setting--danger" : "");
+  const content = (
+    <>
       <span className="pf-setting-icon">
         <ProfileIcon name={icon} />
       </span>
@@ -124,6 +123,20 @@ export function ProfileSettingLink({
         <small>{description}</small>
       </span>
       <ProfileIcon name="arrow" size={17} />
+    </>
+  );
+  return onClick ? (
+    <button
+      type="button"
+      className={className}
+      aria-haspopup="dialog"
+      onClick={onClick}
+    >
+      {content}
+    </button>
+  ) : (
+    <Link className={className} to={to!}>
+      {content}
     </Link>
   );
 }

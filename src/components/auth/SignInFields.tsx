@@ -84,17 +84,19 @@ export function SixDigits({
   change,
   invalid = false,
   label = "Six-digit code",
+  masked = false,
 }: {
   value: string;
   change: (next: string) => void;
   invalid?: boolean;
   label?: string;
+  masked?: boolean;
 }) {
   const field = useRef<HTMLInputElement>(null);
   const [index, setIndex] = useState(0);
   useEffect(() => {
-    field.current?.focus();
-  }, []);
+    if (!masked) field.current?.focus();
+  }, [masked]);
   function update(raw: string) {
     const n = raw.replace(/[^0-9]/g, "").slice(0, 6);
     change(n);
@@ -104,7 +106,7 @@ export function SixDigits({
     <div className="entry-digits" data-invalid={invalid}>
       {Array.from({ length: 6 }, (_, i) => (
         <span key={i} aria-hidden="true" data-current={index === i}>
-          {value[i]}
+          {masked && value[i] ? "•" : value[i]}
         </span>
       ))}
       <input
@@ -112,10 +114,10 @@ export function SixDigits({
         aria-label={label}
         aria-invalid={invalid}
         value={value}
-        autoComplete="one-time-code"
+        autoComplete={masked ? "off" : "one-time-code"}
         inputMode="numeric"
         spellCheck={false}
-        type="text"
+        type={masked ? "password" : "text"}
         pattern="[0-9]{6}"
         required
         onFocus={(e) =>

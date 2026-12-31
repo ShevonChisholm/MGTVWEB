@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
 import { LoadingSkeleton } from "@/components/shared/LoadingSkeleton";
+import ProfileVerification from "@/components/auth/ProfileVerification";
 import { ProfileSettingLink } from "@/components/auth/ProfileVisual";
 import { NotificationPreferences } from "@/components/notifications/ConnectedNotifications";
 import { SubscriptionAccess } from "@/components/movies/SubscriptionAccess";
@@ -14,7 +15,8 @@ import "./profiles-flow.css";
 export default function ConnectedAccount() {
   const { session, loading, error: sessionError } = useCustomerSession();
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [pinState, setPinState] = useState<"closed" | "setup" | "saved">("closed");
   if (loading)
     return (
       <main className="mx-auto max-w-5xl px-6 py-28">
@@ -59,13 +61,31 @@ export default function ConnectedAccount() {
               description="Names, avatars, preferences and parental controls"
             />
             <ProfileSettingLink
-              to="/profiles/security"
+              onClick={() => setPinState("setup")}
               icon="lock"
               title="Parental PIN"
               description="Set or replace your account’s shared parental PIN"
             />
           </div>
-          <SubscriptionAccess key={session.account.id + "/" + session.activeProfileId} />
+          {pinState === "setup" && (
+            <ProfileVerification
+              key={session.account.id}
+              purpose="setup"
+              onClose={() => setPinState("closed")}
+              onVerified={() => {
+                setPinState("saved");
+                authChanged();
+              }}
+            />
+          )}
+          {pinState === "saved" && (
+            <p className="pf-success" role="status">
+              Your parental PIN is saved.
+            </p>
+          )}
+          <SubscriptionAccess
+            key={session.account.id + "/" + session.activeProfileId}
+          />
           {session.activeProfileId && <NotificationPreferences />}
           <section className="mt-10 rounded-xl border border-white/10 p-6">
             <h2 className="mb-5 text-xl">Your account, your control</h2>
