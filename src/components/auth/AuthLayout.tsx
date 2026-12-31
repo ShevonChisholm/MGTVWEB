@@ -12,7 +12,7 @@ export function AuthLayout() {
         </Link>
       </div>
       <aside className="entry-image" aria-label="Featured series">
-        <img alt="" src="/brand/island-sessions.webp" fetchPriority="high" />
+        <img alt="" src="/brand/island-sessions.webp?v=c4d78951" fetchPriority="high" />
         <div className="entry-caption">
           <span>On MGTV</span>
           <strong>Island Sessions</strong>
