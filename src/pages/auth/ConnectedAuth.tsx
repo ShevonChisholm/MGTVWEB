@@ -1,20 +1,25 @@
+import CustomerSignIn from "./CustomerSignIn";
 import { useEffect, useRef, useState } from "react";
-import { safeReturnTo } from "@/lib/appState";
-import { useNavigate, useSearchParams } from "react-router";
+
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { PasswordField } from "@/components/auth/PasswordField";
-import { authChanged, customerApi } from "@/lib/customerAuth";
+import { customerApi } from "@/lib/customerAuth";
 type Action =
-  | "sign-in"
-  | "register"
-  | "verify-email"
-  | "forgot-password"
-  | "reset-password";
-export default function ConnectedAuth({ action }: { action: Action }) {
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
+  "register" | "verify-email" | "forgot-password" | "reset-password";
+export default function ConnectedAuth({
+  action,
+}: {
+  action: Action | "sign-in";
+}) {
+  return action === "sign-in" ? (
+    <CustomerSignIn />
+  ) : (
+    <OtherAuth key={action} action={action} />
+  );
+}
+function OtherAuth({ action }: { action: Action }) {
   const [email, setEmail] = useState(""),
     [name, setName] = useState(""),
     [password, setPassword] = useState(""),
@@ -46,46 +51,32 @@ export default function ConnectedAuth({ action }: { action: Action }) {
       );
   }, []);
   const titles = {
-    "sign-in": "Your next story awaits",
     register: "Make yourself at home",
     "verify-email": "Set your MGTV password",
     "forgot-password": "Find your way back",
     "reset-password": "Choose a fresh password",
   };
-  const needsPassword = ["sign-in", "verify-email", "reset-password"].includes(
-    action,
-  );
+  const needsPassword = ["verify-email", "reset-password"].includes(action);
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      if (needsPassword && action !== "sign-in" && password !== confirm)
+      if (needsPassword && password !== confirm)
         throw Error("The passwords do not match.");
-      const path = action === "sign-in" ? "login" : action;
+      const path = action;
       const body =
         action === "register"
           ? { email, displayName: name }
-          : action === "sign-in"
-            ? { email, password }
-            : action === "forgot-password"
-              ? { email }
-              : { token, password };
+          : action === "forgot-password"
+            ? { email }
+            : { token, password };
       const response = await customerApi("/auth/" + path, "POST", body);
       setPassword("");
       setConfirm("");
       setNotice(response.message ?? "Signed in.");
-      if (action !== "sign-in") setCompleted(true);
-      if (action === "sign-in") {
-        authChanged();
-        navigate(
-          params.has("returnTo")
-            ? "/profiles?returnTo=" +
-                encodeURIComponent(safeReturnTo(params.get("returnTo")))
-            : "/profiles",
-        );
-      }
+      setCompleted(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The request failed.");
       setTimeout(() => errorRef.current?.focus(), 0);
@@ -104,11 +95,9 @@ export default function ConnectedAuth({ action }: { action: Action }) {
       <Text className="mb-6 text-sm text-text-secondary">
         {action === "register"
           ? "Start with your email. Set your password after opening the verification link."
-          : action === "sign-in"
-            ? "Stories from home. A world to explore. Sign in to choose your profile."
-            : action === "forgot-password"
-              ? "Enter your account email and we’ll help you take the next step."
-              : "Make it memorable to you and difficult for anyone else to guess."}
+          : action === "forgot-password"
+            ? "Enter your account email and we’ll help you take the next step."
+            : "Make it memorable to you and difficult for anyone else to guess."}
       </Text>
       {error && (
         <div
@@ -144,7 +133,7 @@ export default function ConnectedAuth({ action }: { action: Action }) {
                 />
               </label>
             )}
-            {["register", "sign-in", "forgot-password"].includes(action) && (
+            {["register", "forgot-password"].includes(action) && (
               <label className="block text-sm">
                 Email
                 <Input
@@ -159,23 +148,17 @@ export default function ConnectedAuth({ action }: { action: Action }) {
             )}
             {needsPassword && (
               <PasswordField
-                label={action === "sign-in" ? "Password" : "New password"}
-                hint={
-                  action === "sign-in"
-                    ? undefined
-                    : "Use 15–128 characters. A longer passphrase is easier to remember."
-                }
+                label="New password"
+                hint="Use 15–128 characters. A longer passphrase is easier to remember."
                 required
                 minLength={15}
                 maxLength={128}
-                autoComplete={
-                  action === "sign-in" ? "current-password" : "new-password"
-                }
+                autoComplete={"new-password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
             )}
-            {needsPassword && action !== "sign-in" && (
+            {needsPassword && (
               <PasswordField
                 label="Confirm new password"
                 required
@@ -203,31 +186,22 @@ export default function ConnectedAuth({ action }: { action: Action }) {
             >
               {busy
                 ? "Checking…"
-                : action === "sign-in"
-                  ? "Sign in"
-                  : action === "register"
-                    ? "Send my verification link"
-                    : action === "forgot-password"
-                      ? "Send recovery instructions"
-                      : "Save password"}
+                : action === "register"
+                  ? "Send my verification link"
+                  : action === "forgot-password"
+                    ? "Send recovery instructions"
+                    : "Save password"}
             </Button>
           </fieldset>
         </form>
       )}
       <div className="mt-7 flex flex-wrap items-center gap-2 border-t border-text-muted/20 pt-5">
-        {action !== "sign-in" && (
-          <ButtonLink to="/auth/sign-in" variant="ghost">
-            Sign in
-          </ButtonLink>
-        )}
+        <ButtonLink to="/auth/sign-in" variant="ghost">
+          Sign in
+        </ButtonLink>
         {action !== "register" && (
           <ButtonLink to="/auth/register" variant="ghost">
             Create account
-          </ButtonLink>
-        )}
-        {action === "sign-in" && (
-          <ButtonLink to="/auth/forgot-password" variant="ghost">
-            Forgot password?
           </ButtonLink>
         )}
       </div>
