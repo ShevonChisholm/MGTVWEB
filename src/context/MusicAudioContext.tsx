@@ -34,6 +34,7 @@ export type SavedListening = {
   unavailable: boolean;
 };
 const AudioContext = createContext<{
+  toggleCurrent: (id: string) => Promise<void>;
   start: (item: ApiMusic, preview?: boolean) => Promise<void>;
   stop: () => void;
   startQueue: (
@@ -50,6 +51,8 @@ const AudioContext = createContext<{
   handoff: boolean;
   isPlaying: boolean;
   activeTrackId: string | null;
+  activeItem: ApiMusic | null;
+  activePreview: boolean;
   restorationError: string;
 } | null>(null);
 export function MusicAudioProvider({ children }: { children: ReactNode }) {
@@ -451,9 +454,17 @@ export function MusicAudioProvider({ children }: { children: ReactNode }) {
       }
     })();
   }
+  const active = playing?.audience === library.audience ? playing : null;
   return (
     <AudioContext.Provider
       value={{
+        async toggleCurrent(id) {
+          const node = element.current;
+          if (!node || active?.item.id !== id || handoff)
+            throw Error("Open the player to resume this track.");
+          if (node.paused) await node.play();
+          else node.pause();
+        },
         start,
         stop: () => stop(),
         startQueue,
@@ -465,7 +476,9 @@ export function MusicAudioProvider({ children }: { children: ReactNode }) {
         skipListening,
         handoff,
         isPlaying,
-        activeTrackId: playing && !playing.preview ? playing.item.id : null,
+        activeTrackId: active && !active.preview ? active.item.id : null,
+        activeItem: active?.item ?? null,
+        activePreview: active?.preview ?? false,
         restorationError,
       }}
     >

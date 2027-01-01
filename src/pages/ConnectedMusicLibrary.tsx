@@ -1,3 +1,4 @@
+import { CreatePlaylistDialog } from "@/components/music/CreatePlaylistDialog";
 import {
   AlbumArtwork,
   AlbumCardSkeletons,
@@ -10,7 +11,7 @@ import {
 } from "@/components/music/ArtistArtwork";
 import PlaylistArtwork from "@/components/music/PlaylistArtwork";
 import { LoadingSkeleton } from "@/components/shared/LoadingSkeleton";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useLibraryPage, libraryPath } from "@/lib/musicLibrary";
 import { LibraryCard } from "@/components/music/LibraryCard";
@@ -29,11 +30,7 @@ export function ConnectedLibraryCollection({ kind }: { kind: string }) {
     [own, setOwn] = useState<any[]>([]),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [creating, setCreating] = useState(false),
-    [title, setTitle] = useState(""),
-    [format, setFormat] = useState("audio");
-  const navigate = useNavigate();
-  const createKey = useRef<{ body: string; key: string } | null>(null);
+    [creating, setCreating] = useState(false);
   useEffect(() => {
     setMore([]);
     setNext(view.data?.nextCursor ?? null);
@@ -57,35 +54,6 @@ export function ConnectedLibraryCollection({ kind }: { kind: string }) {
         .then(setOwn)
         .catch((e) => setError(e.message));
   }, [kind, view.audience, view.data]);
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const body = {
-        title,
-        description: "",
-        playlistKind: format,
-        musicIds: [],
-      };
-      const serialized = JSON.stringify(body);
-      if (createKey.current?.body !== serialized)
-        createKey.current = { body: serialized, key: crypto.randomUUID() };
-      const r = await view.request(
-        "/my-playlists",
-        "POST",
-        body,
-        undefined,
-        createKey.current!.key,
-      );
-      setCreating(false);
-      navigate(libraryPath("playlists", r.id, true));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <section className="mx-auto max-w-[1760px] px-6 py-10 md:px-8">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
@@ -183,38 +151,7 @@ export function ConnectedLibraryCollection({ kind }: { kind: string }) {
         </Button>
       )}
       {creating && (
-        <SessionDialog
-          title="Make room for your favourites"
-          onClose={() => setCreating(false)}
-        >
-          <form onSubmit={(e) => void create(e)} className="space-y-5">
-            <label className="block">
-              Playlist name
-              <input
-                className="mt-2 w-full rounded-lg border border-text-muted/30 bg-bg-elevated p-3"
-                required
-                maxLength={160}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-            </label>
-            <label className="block">
-              Format
-              <select
-                className="mt-2 w-full rounded-lg bg-bg-elevated p-3"
-                value={format}
-                onChange={(e) => setFormat(e.target.value)}
-              >
-                <option value="audio">Tracks</option>
-                <option value="video">Music videos</option>
-              </select>
-            </label>
-            {error && <p role="alert">{error}</p>}
-            <Button type="submit" disabled={busy}>
-              Create playlist
-            </Button>
-          </form>
-        </SessionDialog>
+        <CreatePlaylistDialog key={view.audience} onClose={() => setCreating(false)} />
       )}
     </section>
   );
