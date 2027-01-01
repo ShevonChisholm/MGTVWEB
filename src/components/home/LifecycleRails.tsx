@@ -8,6 +8,7 @@ import {
   connectedAuth,
 } from "@/lib/customerAuth";
 import { homepageItem } from "@/lib/homepage";
+import { MarqueeCard, type ReleaseEntry } from "./HomeRailCards";
 import { MediaCard } from "./MediaCard";
 import {
   LoadingSkeleton,
@@ -95,8 +96,29 @@ const day = (value: string) =>
     day: "numeric",
     year: "numeric",
   });
-function LifecycleRail({ section }: { section: any }) {
+function LifecycleRail({ section, home }: { section: any; home: boolean }) {
   const [title, description] = labels[section.kind];
+  if (
+    home &&
+    (section.kind === "new-releases" || section.kind === "coming-soon")
+  ) {
+    const upcoming = section.kind === "coming-soon";
+    return (
+      <RailViewport
+        title={title}
+        format={upcoming ? "landscape" : "poster"}
+        homeStyle="marquee"
+      >
+        {section.items.map((entry: ReleaseEntry) => (
+          <MarqueeCard
+            key={entry.kind + entry.id}
+            entry={entry}
+            upcoming={upcoming}
+          />
+        ))}
+      </RailViewport>
+    );
+  }
   const format = section.items.every(
     (entry: any) => entry.kind === "music" && !entry.content.teaser,
   )
@@ -186,7 +208,7 @@ export default function LifecycleRails({
     <>
       {(state.data?.sections ?? []).map((s: any) => (
         <Fragment key={s.kind}>
-          <LifecycleRail section={s} />
+          <LifecycleRail section={s} home={surface === "home"} />
           {s.kind === "new-releases" && afterNewReleases}
         </Fragment>
       ))}

@@ -8,6 +8,7 @@ import { useHomepage, homepageItem, type HomepageEntry } from "@/lib/homepage";
 import { HeroSection } from "@/components/home/HeroSection";
 import { FeaturedStatus } from "@/components/home/FeaturedStatus";
 import { ContentRail } from "@/components/home/ContentRail";
+import { CinemaCard } from "@/components/home/HomeRailCards";
 import { MediaCard } from "@/components/home/MediaCard";
 import { LibraryCard } from "@/components/music/LibraryCard";
 
@@ -272,16 +273,18 @@ export default function ConnectedHome() {
               </div>
             </section>
           ) : s.kind === "continue-watching" ? (
-            auth.session?.activeProfileId ? (
-              <ContentRail
+            auth.session?.activeProfileId && continueWatching.length > 0 ? (
+              <RailViewport
                 key={s.id}
                 title={s.label}
-                context={s.description}
-                cardType="continueWatching"
-                items={continueWatching}
+                homeStyle="cinema"
                 seeAllHref="/my-list"
                 seeAllLabel="My List"
-              />
+              >
+                {continueWatching.map((item) => (
+                  <CinemaCard key={item.type + item.id} item={item} />
+                ))}
+              </RailViewport>
             ) : null
           ) : (
             s.deferred?<DeferredEditorial key={s.id} surface="home" section={s} renderSection={section=><EditorialSection section={section}/>}/>:<EditorialSection key={s.id} section={s} />
